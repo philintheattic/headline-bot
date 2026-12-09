@@ -1,0 +1,91 @@
+name: Daily image and Tumblr post
+
+on:
+  schedule:
+    # UTC. Off-peak minute on purpose: ":00" is the most congested time on GitHub
+    - cron: '23 16 * * *'
+
+  # Allow manual trigger
+  workflow_dispatch:
+
+# Never let two runs overlap (e.g. a badly delayed run and the next day's run)
+concurrency:
+  group: daily-post
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  generate-post:
+    runs-on: ubuntu-24.04
+    outputs:
+      date: ${{ steps.meta.outputs.date }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Fix the date once for the whole run
+      id: meta
+      run: echo "date=$(date -u +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.9'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pillow
+
+    - name: Run generating script
+      env:
+        POST_DATE: ${{ steps.meta.outputs.date }}
+      run: python app.py
+
+    - name: Commit and push changes
+      run: |
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+        git add .
+        git commit -m "added generated image ${{ steps.meta.outputs.date }}" || exit 0
+        git push
+
+  post-to-tumblr:
+    needs: generate-post          # only starts after generate-post succeeded
+    runs-on: ubuntu-24.04
+
+    steps:
+    # Fresh checkout happens after the push above, so the new image is included
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.9'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install pytumblr python-dotenv
+
+    - name: Create .env file
+      run: |
+        touch .env
+        echo "${{ secrets.TUMBLR_SECRETS }}" >> .env
+
+    - name: Run posting script
+      env:
+        POST_DATE: ${{ needs.generate-post.outputs.date }}
+      run: python tumblr_post.py
+
+    - name: Commit and push changes
+      run: |
+        git config --local user.email "action@github.com"
+        git config --local user.name "GitHub Action"
+        git add .
+        git commit -m "posted image ${{ needs.generate-post.outputs.date }}" || exit 0
+        git push
