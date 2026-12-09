@@ -58,9 +58,11 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-    # Fresh checkout happens after the push above, so the new image is included
+  
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        ref: ${{ github.ref_name }}
 
     - name: Set up Python
       uses: actions/setup-python@v5
