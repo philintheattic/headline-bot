@@ -3,7 +3,7 @@ name: Daily image and Tumblr post
 on:
   schedule:
     # UTC. Off-peak minute on purpose: ":00" is the most congested time on GitHub
-    - cron: '23 16 * * *'
+    - cron: '23 3 * * *'
 
   # Allow manual trigger
   workflow_dispatch:
